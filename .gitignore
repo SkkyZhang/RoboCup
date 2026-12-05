@@ -1,0 +1,9 @@
+/Wine Stable.app/
+/wine-prefix/
+/build/
+/logs/
+/.running/
+**/.DS_Store
+*.class
+*.rcg
+*.rcl
