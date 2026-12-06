@@ -15,18 +15,18 @@ try {
         $javac = (Get-Command javac.exe -ErrorAction Stop).Source
     }
     $logs = Join-Path $root 'logs'
-    $classes = Join-Path $root 'build\classes'
-    New-Item -ItemType Directory -Force -Path $logs, $classes | Out-Null
+    $classPath = Join-Path $root 'build\install\robocup\lib\*'
+    if (!$env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME = Join-Path $root '.gradle-user-home' }
+    $env:JAVA_HOME = Split-Path (Split-Path $javac)
+    New-Item -ItemType Directory -Force -Path $logs | Out-Null
     New-Item -ItemType Directory -Path $lock -ErrorAction Stop | Out-Null
     $ownsLock = $true
-    Write-Host 'Compiling shared Java sources (JDK 21 recommended)...'
-    $sources = @(Get-ChildItem (Join-Path $root 'Demo\Krislet\*.java') | ForEach-Object { $_.FullName })
-    # Windows PowerShell treats native stderr as an error record. Check javac's exit code explicitly.
+    Write-Host 'Building Java and Jason dependencies (first run requires Internet access)...'
     $ErrorActionPreference = 'Continue'
-    & $javac -d $classes @sources > (Join-Path $logs 'compile.log') 2>&1
-    $compileExit = $LASTEXITCODE
+    & (Join-Path $root 'gradlew.bat') -p $root --console=plain installDist > (Join-Path $logs 'build.log') 2>&1
+    $buildExit = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
-    if ($compileExit -ne 0) { throw 'Compilation failed. See logs/compile.log.' }
+    if ($buildExit -ne 0) { throw 'Build failed. See logs/build.log. JDK 21 and Internet access are required.' }
     $serverDir = Join-Path $root 'Demo\rcssserver-14.0.3-win'
     $monitorDir = Join-Path $root 'Demo\rcssmonitor-14.1.0-win'
     Write-Host 'Starting the Windows server and monitor...'
@@ -38,13 +38,13 @@ try {
     $processes.Add($monitor)
     foreach ($team in @('Carleton', 'University')) {
         foreach ($number in 1..5) {
-            $arguments = '-cp "{0}" Krislet -host 127.0.0.1 -team {1}' -f $classes, $team
+            $arguments = '"-Drobocup.root={0}" -cp "{1}" Krislet -host 127.0.0.1 -team {2}' -f $root, $classPath, $team
             $player = Start-Process -FilePath $java -ArgumentList $arguments -WorkingDirectory (Join-Path $root 'Demo\Krislet') -RedirectStandardOutput (Join-Path $logs "$team-$number.log") -RedirectStandardError (Join-Path $logs "$team-$number-error.log") -PassThru
             $processes.Add($player)
             Start-Sleep -Milliseconds 500
         }
     }
-    Write-Host 'Started Carleton and University with 5 players per team.'
+    Write-Host 'Started two Jason/AgentSpeak teams with 5 players per team.'
     Write-Host 'Use the referee menu in the field window to select Kick Off.'
     [void](Read-Host 'Press Enter here to stop all RoboCup components')
 } catch {

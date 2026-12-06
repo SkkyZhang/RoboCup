@@ -1,0 +1,77 @@
+# Development guide
+
+## Open the development environment
+
+Open the project directory in IntelliJ IDEA and import `build.gradle`. Use the Gradle wrapper and JDK 21. Open `agents/player.asl` for soccer decisions and `src/main/java/JasonBrain.java` for the protocol bridge. IntelliJ can edit AgentSpeak as plain text; the build and tests check it with the Jason parser, without requiring an IDE plugin.
+
+Run the **Build and Test** shared Gradle configuration, or use the IDE terminal:
+
+```sh
+./gradlew test installDist
+```
+
+On Windows run `gradlew.bat test installDist`.
+
+## Runtime architecture
+
+```text
+RoboCup server -- UDP --> Krislet / VisualInfo
+                              |
+                         latest-frame queue
+                              |
+                       JasonBrain.perceive()
+                              |
+                 beliefs + AgentSpeak plans/rules
+                              |
+                         JasonBrain.act()
+                              |
+                    Krislet -- UDP --> server
+```
+
+Each player has its own socket, Jason belief base, intention state, and worker thread. The UDP receiver queues only the latest complete visual frame. Each frame is processed to quiescence before the next, with a safety budget of 256 reasoning cycles. Actions are limited to one body command per processed frame.
+
+This uses Jason's embedded BDI engine. A `.mas2j` launcher is not needed because each existing Java player initializes its own Jason agent directly. No JADE platform is started.
+
+## Percept contract
+
+| Belief | Meaning |
+| --- | --- |
+| `player_number(N)` | Simulator-assigned uniform number |
+| `side(l)` / `side(r)` | Assigned field side |
+| `play_mode(Mode)` | Latest referee mode |
+| `tick(T)` | Latest simulator visual time |
+| `ball(D, A)` | Visible ball distance and relative angle |
+| `goal(D, A)` | Visible opponent goal distance and relative angle |
+
+Distances are metres and angles are degrees, relative to the player. Objects without a known distance are not exposed. Jason removes old perceptual ball/goal beliefs when they are no longer visible.
+
+## AgentSpeak policy
+
+`home` facts define the five starting positions. `can_kick` and `facing_ball` are logical rules. A new `tick` creates an intention for `!take_position` or `!play`. Contexts select searching, turning, dashing, or shooting plans. The `positioned` belief prevents repeated placement while the clock is stopped before kick-off.
+
+Initial placement uses the simulator's player-relative coordinates: both sides use negative X for their own half, as in the original client. There is no goalie in this baseline.
+
+Supported external actions are `move(X,Y)`, `turn(Angle)`, `dash(Power)`, and `kick(Power,Angle)`. Java checks argument counts and finite values, clamps protocol bounds, sends the command, and reports action completion to Jason. Soccer policy belongs in `.asl`, not in a second Java decision tree.
+
+To compare with the original Java baseline, use:
+
+```sh
+./gradlew installDist
+java -Drobocup.controller=legacy -cp 'build/install/robocup/lib/*' Krislet -host 127.0.0.1 -team Legacy
+```
+
+For Windows use double quotes around the classpath. Run a server first, and avoid exceeding five players if evaluating a 5-v-5 match.
+
+## Tests and debugging
+
+- `JasonBrainTest` drives actual percepts through the Jason interpreter. It checks behavior, side-dependent goal selection, removal of old beliefs, direction-only observations, shutdown, and an edited AgentSpeak plan.
+- `RoboCupUdpTest` runs the real client/parser/engine against a local UDP fixture, including two independent teams of five agents.
+- Reports: `build/reports/tests/test/index.html`.
+- Full-match build log: `logs/build.log`.
+- Player decisions: `logs/Carleton-1.log`, etc. Each executed action is logged.
+
+The fixture validates the integration contract; it does not simulate physics, competition rules, or Wine graphics. Test a full match manually on macOS and Windows before submitting.
+
+## Team tasks
+
+A useful split is AgentSpeak tactics, Java perception/action integration, and testing/evaluation plus documentation. Review policy changes through pull requests and keep both platform launchers working.

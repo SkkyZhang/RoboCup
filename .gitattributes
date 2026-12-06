@@ -5,3 +5,7 @@
 *.txt text eol=lf
 *.exe binary
 *.dll binary
+*.jar binary
+/gradlew text eol=lf
+*.gradle text eol=lf
+*.asl text eol=lf

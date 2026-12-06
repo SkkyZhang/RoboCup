@@ -1,53 +1,33 @@
-RoboCup Demo - macOS and Windows
+RoboCup with Jason BDI - macOS and Windows
 
-GETTING STARTED
-macOS: Double-click Start-RoboCup-Mac.command in Finder.
-Windows: Double-click Start-RoboCup-Windows.bat in File Explorer.
-Both launch the same server, monitor, and two teams of five Java players.
-Select Kick Off in the monitor's referee menu to start play.
-Return to the launcher and press Enter to stop its components.
-On Windows, use Enter rather than closing the console so cleanup can run.
+macOS: Double-click Start-RoboCup-Mac.command.
+Windows: Double-click Start-RoboCup-Windows.bat.
 
-REQUIREMENTS
-Both systems: JDK 21 (a JDK includes java and javac; a JRE alone is not enough).
-macOS: Rosetta 2 on Apple Silicon and the bundled Wine Stable.app.
-Windows: Set JAVA_HOME to your JDK folder, or add its bin directory to PATH.
-Windows runs the .exe files directly and does not need Wine or Rosetta.
-The .bat invokes Windows PowerShell with a process-only execution policy
-so the local .ps1 launcher can run; it does not change the saved system policy.
-Keep the launchers together with the Demo directory. Paths with spaces work.
+Both platforms require JDK 21. First build requires Internet access to download
+Gradle 8.14.3, Jason 3.3.0, and their dependencies. No global Gradle install is needed.
+Windows: Set JAVA_HOME to the JDK directory or put its bin directory on PATH.
+Mac: Keep Wine Stable.app at the project root; Apple Silicon also needs Rosetta 2.
 
-SHARED DEVELOPMENT
-Edit Java sources in Demo/Krislet. Both launchers compile these sources
-on every start and put generated classes in build/classes.
-Do not edit or share generated .class files as the source of truth.
-The original TeamStart.bat is retained as a legacy file; use the new launcher.
-Server settings: Demo/rcssserver-14.0.3-win/server.conf
-Monitor settings: Demo/rcssmonitor-14.1.0-win/rcssmonitor.ini
-Logs are written to logs; match logs may also appear in the server directory.
-The launchers and this guide use English. Upstream code and binaries are retained.
+The launchers build the project, then start the server, monitor, and two teams
+of five Jason agents. Choose Kick Off in the monitor's referee menu.
+Return to the launcher and press Enter to stop all of its components.
+On Windows use Enter instead of closing the console so cleanup can run.
 
-GIT AND SHARING
-Commit Demo source files, required .exe/.dll files, configs, launchers,
-README.txt, .gitignore, and .gitattributes.
-Do not commit Wine Stable.app, wine-prefix, build, logs, or .running.
-Windows collaborators only need Demo, both Windows launcher files, and a JDK.
-Mac collaborators also need a local Wine Stable.app next to the Mac launcher.
-Wine package: https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.0_1
-Use this directory as the Git repository root for the included ignore rules.
+Open this folder as a Gradle project in IntelliJ IDEA, with JDK 21.
+Edit agents/player.asl for beliefs/rules/plans; restart players after edits.
+Edit src/main/java/JasonBrain.java for the Java/Jason bridge.
+Java UDP and parsing code remains under Demo/Krislet.
 
-TROUBLESHOOTING
-First Wine setup can take a minute. Check logs/wineboot.log if it fails.
-For compilation errors, check logs/compile.log.
-Only run one local server at a time; it uses UDP ports 6000, 6001, and 6002.
-After a crash, close leftover RoboCup components, then remove the empty
-.running directory only after confirming no launcher is still running.
-On macOS, cleanup stops Wine processes in this project's wine-prefix.
-Do not use that prefix for unrelated Windows applications.
+Build and test: ./gradlew test installDist (Mac), gradlew.bat test installDist (Windows).
+Build output: build/install/robocup/lib. Tests do not require Wine.
+Detailed instructions: README.md and DEVELOPMENT.md.
+Logs: logs/build.log and the per-player log files.
 
-VALIDATION
-Wine 11.0 starts and the shared Java sources compile on this Mac.
-The Mac launcher passes Bash syntax validation.
-The Codex shell cannot initialize Wine because its execution isolation blocks
-the Wine background service. Launch from Finder for a full desktop test.
-The Windows launcher has not been run on a Windows computer.
+Wine: https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.0_1
+Keep Wine and wine-prefix local and outside version control.
+The Windows launcher uses a process-only PowerShell execution policy; it does
+not change the saved system execution policy.
+Only run one local simulator at a time (UDP ports 6000, 6001, and 6002).
+After a crash, close leftover components before removing a stale .running folder.
+The original Demo/Krislet/TeamStart.bat is retained for reference; use root launchers.
+The Windows launcher still needs a full test on Windows.

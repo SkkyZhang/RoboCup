@@ -1,0 +1,43 @@
+plugins {
+    id 'application'
+    id 'idea'
+}
+
+repositories { mavenCentral() }
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+sourceSets.main.java.srcDir 'Demo/Krislet'
+
+dependencies {
+    implementation 'io.github.jason-lang:jason-interpreter:3.3.0'
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+application { mainClass = 'Krislet' }
+
+test {
+    useJUnitPlatform()
+    systemProperty 'robocup.root', projectDir.absolutePath
+}
+
+run {
+    workingDir projectDir
+    systemProperty 'robocup.root', projectDir.absolutePath
+}
+
+distributions {
+    main {
+        contents { from('agents') { into 'agents' } }
+    }
+}
+
+idea {
+    module {
+        excludeDirs += files('Wine Stable.app', 'wine-prefix', 'logs', '.gradle-user-home')
+    }
+}

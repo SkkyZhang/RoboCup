@@ -112,6 +112,9 @@ class VisualInfo
 	// For each match, create the object, and append info
 	while(Objects_m.find()){
 	    objInfo = createNewObject(Objects_m.group(1));
+	    if (objInfo == null) continue;
+	    // One-field observations contain direction only, not a known distance.
+	    objInfo.m_distance = Float.NaN;
 	    //if(objInfo.valid())
 	    m_objects.addElement(objInfo);
 	    // this splits the string containing the other info about

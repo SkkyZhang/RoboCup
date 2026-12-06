@@ -111,10 +111,10 @@ class Krislet implements SendCommand
     }
 																 
     //---------------------------------------------------------------------------
-    // This destructor closes socket to server
-    public void finalize()
+    // Close the socket to the server
+    public void close()
     {
-	m_socket.close();
+        m_socket.close();
     }
 
 
@@ -128,18 +128,25 @@ class Krislet implements SendCommand
 	byte[] buffer = new byte[MSG_SIZE];
 	DatagramPacket packet = new DatagramPacket(buffer, MSG_SIZE);
 
-	// first we need to initialize connection with server
-	init();
-
-	m_socket.receive(packet);
-	parseInitCommand(new String(buffer));
-	m_port = packet.getPort();
-
-	// Now we should be connected to the server
-	// and we know side, player number and play mode
-	while( m_playing )
-	    parseSensorInformation(receive());
-	finalize();
+        try {
+            // Bound initial registration so a missing server does not hang forever.
+            m_socket.setSoTimeout(5000);
+            init();
+            m_socket.receive(packet);
+            m_port = packet.getPort();
+            parseInitCommand(new String(packet.getData(), 0, packet.getLength(),
+                                        java.nio.charset.StandardCharsets.US_ASCII).replace("\0", ""));
+            m_socket.setSoTimeout(1000);
+            while (m_playing) {
+                String message = receive();
+                if (message != null) parseSensorInformation(message);
+            }
+        } finally {
+            if (m_brain instanceof AutoCloseable controller) {
+                try { controller.close(); } catch (Exception ignored) { }
+            }
+            close();
+        }
     }
 
 
@@ -198,7 +205,8 @@ class Krislet implements SendCommand
     public void bye()
     {
 	m_playing = false;
-	send("(bye)");
+        send("(bye)");
+        m_socket.close(); // Unblock the receiver when the reasoner stops.
     }
 
     //---------------------------------------------------------------------------
@@ -212,12 +220,18 @@ class Krislet implements SendCommand
 		throw new IOException(message);
 	    }
 
-	// initialize player's brain
-	m_brain = new Brain(this,
-			    m_team, 
-			    m.group(1).charAt(0),
-			    Integer.parseInt(m.group(2)),
-			    m.group(3));
+        char side = m.group(1).charAt(0);
+        int number = Integer.parseInt(m.group(2));
+        String mode = m.group(3);
+        if (System.getProperty("robocup.controller", "jason").equals("legacy")) {
+            m_brain = new Brain(this, m_team, side, number, mode);
+        } else {
+            try {
+                m_brain = new JasonBrain(this, m_team, side, number, mode);
+            } catch (Exception exception) {
+                throw new IOException("Unable to initialize the Jason controller", exception);
+            }
+        }
     }
 
 
@@ -297,18 +311,20 @@ class Krislet implements SendCommand
     //---------------------------------------------------------------------------
 
     // This function waits for new message from server
-    private String receive() 
+    private String receive() throws IOException
     {
-	byte[] buffer = new byte[MSG_SIZE];
-	DatagramPacket packet = new DatagramPacket(buffer, MSG_SIZE);
-	try{
-	    m_socket.receive(packet);
-	}catch(SocketException e){ 
-	    System.out.println("shutting down...");
-	}catch(IOException e){
-	    System.err.println("socket receiving error " + e);
-	}
-	return new String(buffer);
+        byte[] buffer = new byte[MSG_SIZE];
+        DatagramPacket packet = new DatagramPacket(buffer, MSG_SIZE);
+        try {
+            m_socket.receive(packet);
+            return new String(packet.getData(), 0, packet.getLength(),
+                              java.nio.charset.StandardCharsets.US_ASCII).replace("\0", "");
+        } catch (SocketTimeoutException exception) {
+            return null;
+        } catch (SocketException exception) {
+            if (!m_playing) return null;
+            throw exception;
+        }
     }
 
 				
@@ -321,7 +337,7 @@ class Krislet implements SendCommand
     private int			m_port;			// server port
     private String		m_team;			// team name
     private SensorInput		m_brain;		// input for sensor information
-    private boolean             m_playing;              // controls the MainLoop
+    private volatile boolean    m_playing;              // controls the MainLoop
     private Pattern message_pattern = Pattern.compile("^\\((\\w+?)\\s.*");
     private Pattern hear_pattern = Pattern.compile("^\\(hear\\s(\\w+?)\\s(\\w+?)\\s(.*)\\).*");
     //private Pattern coach_pattern = Pattern.compile("coach");
