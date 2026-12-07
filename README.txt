@@ -14,7 +14,7 @@ Return to the launcher and press Enter to stop all of its components.
 On Windows use Enter instead of closing the console so cleanup can run.
 
 Open this folder as a Gradle project in IntelliJ IDEA, with JDK 21.
-Edit agents/player.asl for beliefs/rules/plans; restart players after edits.
+Edit agents/*.asl (player.asl + one file per role); restart players after edits.
 Edit src/main/java/JasonBrain.java for the Java/Jason bridge.
 Java UDP and parsing code remains under Demo/Krislet.
 

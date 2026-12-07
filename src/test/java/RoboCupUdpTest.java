@@ -90,7 +90,7 @@ class RoboCupUdpTest {
                 int clientPort = registration.getPort();
                 send(server, localhost, clientPort, "(init l 1 before_kick_off)");
                 send(server, localhost, clientPort, "(see 0 ((b) 10 0))");
-                assertEquals("(move -40.0 0.0)", receive(server));
+                assertEquals("(move -50.0 0.0)", receive(server));
                 send(server, localhost, clientPort, "(hear 0 referee play_on)");
                 send(server, localhost, clientPort, "(see 1 ((b) 10 0))");
                 assertEquals("(dash 80.0)", receive(server));
