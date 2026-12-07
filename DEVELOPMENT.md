@@ -44,6 +44,8 @@ This uses Jason's embedded BDI engine. A `.mas2j` launcher is not needed because
 | `goal(D, A)` | Visible opponent goal distance and relative angle |
 | `own_goal(D, A)` | Visible own goal distance and relative angle |
 
+Messages from teammates, opponents and coaches (`hear` with a direction or coach name) are accepted but not used yet. Any message the client cannot read is logged and skipped, so it never stops a player.
+
 Distances are metres and angles are degrees, relative to the player. Objects without a known distance are not exposed. Jason removes old perceptual ball/goal beliefs when they are no longer visible.
 
 ## AgentSpeak policy
