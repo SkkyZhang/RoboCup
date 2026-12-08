@@ -27,6 +27,7 @@ import jason.runtime.Settings;
 public final class JasonBrain extends AgArch implements SensorInput, AutoCloseable {
     private final SendCommand commands;
     private final String name;
+    private final String teamName;
     private final char side;
     private final int number;
     private final BlockingQueue<VisualInfo> frames = new ArrayBlockingQueue<>(1);
@@ -49,6 +50,7 @@ public final class JasonBrain extends AgArch implements SensorInput, AutoCloseab
             throw new IOException("AgentSpeak source not found: " + source.toAbsolutePath());
         }
         this.commands = commands;
+        this.teamName = team;
         this.name = team + "_" + number;
         this.side = side;
         this.number = number;
@@ -106,6 +108,19 @@ public final class JasonBrain extends AgArch implements SensorInput, AutoCloseab
                 next.add(percept("goal", object));
             } else if (object.m_type.equals(side == 'l' ? "goal l" : "goal r")) {
                 next.add(percept("own_goal", object));
+            } else if (object.m_type.startsWith("player")) {
+                // Format is typically "player", "player <team>", or "player <team> <unum>"
+                String[] parts = object.m_type.trim().split("\\s+");
+                if (parts.length >= 2) {
+                    if (parts[1].equals(teamName)) {
+                        next.add(percept("teammate", object));
+                    } else {
+                        next.add(percept("opponent", object));
+                    }
+                } else {
+                    // Team unknown at far distance: treat conservatively as a potential opponent
+                    next.add(percept("opponent", object));
+                }
             }
         }
         next.add(createLiteral("tick", createNumber(frame.getTime())));
