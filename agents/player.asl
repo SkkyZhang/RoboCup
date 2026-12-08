@@ -53,6 +53,34 @@ norm(A, A) :- A >= -180 & A <= 180.
 // Direction pointing straight away from our own goal.
 away_from_own_goal(B) :- own_goal(_, A) & C = A + 180 & norm(C, B).
 
+// ---------- Opponent Obstruction checks ----------
+
+// True if opponent is closer than TargetDist and within 12 degrees of TargetDir
+in_way(TargetD, TargetA) :- opponent(OppD, OppA) & OppD < TargetD & math.abs(OppA - TargetA) <= 12.
+
+// Specific checks for goal, teammate, and ball
+goal_blocked :- goal(D, A) & in_way(D, A).
+teammate_blocked(TeamD, TeamA) :- teammate(TeamD, TeamA) & in_way(TeamD, TeamA).
+ball_blocked :- ball(BallD, BallA) & in_way(BallD, BallA).
+
+// Another visible teammate is noticeably closer to the ball than we are
+better_ball_teammate(TeamD, TeamA) :- ball(BallD, _) & BD > 10.0 & teammate(TeamD, TeamA) & TeamD + 8.0 < BallD.
+
+// ---------- Posture revision (press vs. contain) ----------
+
+// +!revise_posture : ball(D, _) & D <= 12 & not ball_blocked
++!revise_posture : ball(D, _) & D <= 22
+    <- -+posture(press).
+
++!revise_posture : own_goal(D, _) & D <= 24
+    <- -+posture(contain).
+
++!revise_posture : ball(_, _)
+    <- -+posture(contain).
+
++!revise_posture
+    <- true.
+
 // ---------- Each visual frame ----------
 
 // Place once per stop; positioned is cleared again as soon as the ball is in play.
@@ -62,6 +90,7 @@ away_from_own_goal(B) :- own_goal(_, A) & C = A + 180 & norm(C, B).
 +tick(_) : playing
     <- -positioned;
        !update_position;
+       !revise_posture;
        !play.
 
 @take_position
@@ -79,8 +108,11 @@ away_from_own_goal(B) :- own_goal(_, A) & C = A + 180 & norm(C, B).
     <- true.
 
 // Hand the frame to the goal of this player's role.
+// Dynamic role borrowing: attacker helps defend if ball is deep near own goal
 +!play : my_role(goalie)   <- !keep_goal.
 +!play : my_role(defender) <- !defend.
++!play : my_role(attacker) & own_goal(OwnGoalD, _) & OwnGoalD < 25 & ball(BallD, _) & BallD > 12 <- !go_back.
++!play : my_role(attacker) & own_goal(OwnGoalD, _) & OwnGoalD < 25 & not ball(_, _) <- !go_back.
 +!play : my_role(attacker) <- !attack.
 
 // ---------- Skills shared by all roles ----------
@@ -88,10 +120,42 @@ away_from_own_goal(B) :- own_goal(_, A) & C = A + 180 & norm(C, B).
 +!go_to_ball : ball(_, A) & not facing_ball
     <- turn(A).
 +!go_to_ball : facing_ball
-    <- dash(80).
+    <- dash(100).
+
+-!go_to_ball
+    <- !watch_ball.
+
+// Move toward an open receiving lane when a teammate is better placed for the ball
++!position_to_receive(D, A) : not teammate_blocked(D, A) & math.abs(A) > 15
+    <- turn(A).
++!position_to_receive(_, _) : ball(_, A) & math.abs(A) > 12
+    <- turn(A).
++!position_to_receive(_, _) : ball(D, _) & D > 8
+    <- dash(55).
++!position_to_receive(_, _)
+    <- !watch_ball.
 
 +!shoot : goal(_, A)
     <- kick(100, A).
+
+
+// Pass or shoot if possible, otherwise dribble or search for the ball.
++!pass_or_shoot : in_shoot_range & goal(_, A) & not goal_blocked
+    <- !shoot.
+
++!pass_or_shoot : teammate(D, A) & not teammate_blocked(D, A)
+    <- kick(60, A).
+
++!pass_or_shoot : goal(_, A)
+    <- kick(30, A).
+
++!pass_or_shoot
+    <- turn(40).
+
+-!pass_or_shoot : can_kick
+    <- !clear.
+-!pass_or_shoot
+    <- turn(40).
 
 // Kick the ball away from our goal, or at the opponent goal, or just forward.
 +!clear : away_from_own_goal(B)

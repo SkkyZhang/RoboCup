@@ -1,14 +1,11 @@
-// Attackers (players 4 and 5): chase the ball, dribble, shoot when close.
+// Attackers (players 4 and 5): shoot or pass/dribble when ball is kickable,
+// otherwise always chase the ball when visible.
 
-+!attack : can_kick & in_shoot_range
++!attack : can_kick & in_shoot_range & goal(_, A) & not goal_blocked
     <- !shoot.
 
-// Too far to score: small kick toward the goal, then chase again.
-+!attack : can_kick & goal(_, A)
-    <- kick(30, A).
-
 +!attack : can_kick
-    <- turn(40).
+    <- !pass_or_shoot.
 
 +!attack : ball(_, _)
     <- !go_to_ball.
