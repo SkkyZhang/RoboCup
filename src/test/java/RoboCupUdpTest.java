@@ -90,7 +90,7 @@ class RoboCupUdpTest {
                 int clientPort = registration.getPort();
                 send(server, localhost, clientPort, "(init l 1 before_kick_off)");
                 send(server, localhost, clientPort, "(see 0 ((b) 10 0))");
-                assertEquals("(move -40.0 0.0)", receive(server));
+                assertEquals("(move -50.0 0.0)", receive(server));
                 send(server, localhost, clientPort, "(hear 0 referee play_on)");
                 send(server, localhost, clientPort, "(see 1 ((b) 10 0))");
                 assertEquals("(dash 80.0)", receive(server));
@@ -100,6 +100,49 @@ class RoboCupUdpTest {
                 assertEquals("(bye)", receive(server));
                 client.join(2000);
                 assertFalse(client.isAlive(), "Client receiver must unblock at time_over");
+                assertNull(failure.get());
+            } finally {
+                if (client.isAlive()) player.bye();
+                client.join(2000);
+            }
+        }
+    }
+
+    @Test @Timeout(15)
+    void playerSurvivesOtherPlayersCoachAndUnknownMessages() throws Exception {
+        InetAddress localhost = InetAddress.getLoopbackAddress();
+        try (DatagramSocket server = new DatagramSocket(0, localhost)) {
+            server.setSoTimeout(5000);
+            Krislet player = new Krislet(localhost, server.getLocalPort(), "Listener");
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread client = new Thread(() -> {
+                try { player.mainLoop(); } catch (Throwable error) { failure.set(error); }
+            });
+            client.setDaemon(true);
+            client.start();
+            try {
+                DatagramPacket registration = packet();
+                server.receive(registration);
+                int clientPort = registration.getPort();
+                send(server, localhost, clientPort, "(init l 4 play_on)");
+                // Messages a real match can send; none of them may stop the player.
+                for (String message : List.of(
+                        "(hear 5 30 our 2 \"pass\")",
+                        "(hear 5 -30 our 2 \"pass\")",
+                        "(hear 5 -30 opp)",
+                        "(hear 5 self \"hi\")",
+                        "(hear 5 online_coach_right \"x\")",
+                        "(hear 5 referee)",
+                        "(fullstate 5)",
+                        "garbage")) {
+                    send(server, localhost, clientPort, message);
+                }
+                send(server, localhost, clientPort, "(see 6 ((b) 10 0))");
+                assertEquals("(dash 80.0)", receive(server));
+                assertTrue(client.isAlive(), "Player must keep running");
+                send(server, localhost, clientPort, "(hear 7 referee time_over)");
+                assertEquals("(bye)", receive(server));
+                client.join(2000);
                 assertNull(failure.get());
             } finally {
                 if (client.isAlive()) player.bye();

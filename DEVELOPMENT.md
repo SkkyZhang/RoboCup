@@ -38,18 +38,28 @@ This uses Jason's embedded BDI engine. A `.mas2j` launcher is not needed because
 | --- | --- |
 | `player_number(N)` | Simulator-assigned uniform number |
 | `side(l)` / `side(r)` | Assigned field side |
-| `play_mode(Mode)` | Latest referee mode |
+| `play_mode(Mode)` | Latest referee mode (`goal_l_3` is given as `goal_l`) |
 | `tick(T)` | Latest simulator visual time |
 | `ball(D, A)` | Visible ball distance and relative angle |
 | `goal(D, A)` | Visible opponent goal distance and relative angle |
+| `own_goal(D, A)` | Visible own goal distance and relative angle |
+
+Messages from teammates, opponents and coaches (`hear` with a direction or coach name) are accepted but not used yet. Any message the client cannot read is logged and skipped, so it never stops a player.
 
 Distances are metres and angles are degrees, relative to the player. Objects without a known distance are not exposed. Jason removes old perceptual ball/goal beliefs when they are no longer visible.
 
 ## AgentSpeak policy
 
-`home` facts define the five starting positions. `can_kick` and `facing_ball` are logical rules. A new `tick` creates an intention for `!take_position` or `!play`. Contexts select searching, turning, dashing, or shooting plans. The `positioned` belief prevents repeated placement while the clock is stopped before kick-off.
+The policy is split into four files. `player.asl` includes the other three.
 
-Initial placement uses the simulator's player-relative coordinates: both sides use negative X for their own half, as in the original client. There is no goalie in this baseline.
+| File | Content |
+| --- | --- |
+| `player.asl` | role table, kick-off positions, shared rules, frame handling, shared skills (`!go_to_ball`, `!shoot`, `!clear`, `!go_back`, `!watch_ball`) |
+| `goalie.asl` | player 1: `!keep_goal` |
+| `defender.asl` | players 2 and 3: `!defend` |
+| `attacker.asl` | players 4 and 5: `!attack` |
+
+Each new `tick` runs `!update_position` and then `!play`, which picks the role goal through `my_role(R)`. In `before_kick_off` and after a goal (`goal_l`, `goal_r`) players move back to their `home` position once. The belief `last_x(X)` is a rough x position taken from whichever goal is in view; the goalie and defenders use it to stay near the goal or in our half. The goalie only clears the ball (no catch).
 
 Supported external actions are `move(X,Y)`, `turn(Angle)`, `dash(Power)`, and `kick(Power,Angle)`. Java checks argument counts and finite values, clamps protocol bounds, sends the command, and reports action completion to Jason. Soccer policy belongs in `.asl`, not in a second Java decision tree.
 

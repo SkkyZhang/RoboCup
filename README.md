@@ -15,7 +15,7 @@ Wine is local and is not included in Git. Download the [Wine 11.0 macOS package]
 
 ## Develop
 
-Open this directory as a **Gradle project in IntelliJ IDEA**, select JDK 21, and let Gradle sync. Edit `agents/player.asl` to change the policy; restart players to load changes.
+Open this directory as a **Gradle project in IntelliJ IDEA**, select JDK 21, and let Gradle sync. Edit the files in `agents/` to change the policy; restart players to load changes.
 
 ```sh
 # macOS / Linux: compile, run the automated tests, and prepare runtime libraries
@@ -33,7 +33,8 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for the BDI data flow, percept/action contr
 
 | Path | Purpose |
 | --- | --- |
-| `agents/player.asl` | AgentSpeak beliefs, rules, goals, and plans |
+| `agents/player.asl` | Shared AgentSpeak beliefs, rules, goals, and plans |
+| `agents/goalie.asl`, `defender.asl`, `attacker.asl` | Plans for each role |
 | `src/main/java/JasonBrain.java` | Embedded Jason engine and percept/action bridge |
 | `Demo/Krislet` | Existing Java UDP client/parser and legacy Java controller |
 | `src/test/java` | Jason behavior and UDP integration tests |
@@ -50,7 +51,7 @@ The original `Demo/Krislet/TeamStart.bat` is a legacy entry point; use the root 
 
 ## Scope and validation
 
-This is a working integration baseline: initial formation, finding the ball, turning toward it, approaching, locating the opponent goal, and shooting. It does not yet implement passing, player communication, goalkeeper behavior, tactical coordination, or a completed course report/presentation.
+Each team has one goalie (player 1), two defenders (2, 3) and two attackers (4, 5). The goalie stays near the goal and clears close balls, defenders stay in our half and tackle nearby balls, attackers chase, dribble and shoot. Players return to their kick-off positions after a goal. Passing and player communication are not done yet.
 
 The test suite executes the real Jason interpreter and actual AgentSpeak policy, including two teams of five clients over local UDP. It is not a substitute for playing a full match against the legacy Windows simulator. The Windows launcher still requires validation on Windows hardware.
 

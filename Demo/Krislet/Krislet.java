@@ -139,7 +139,13 @@ class Krislet implements SendCommand
             m_socket.setSoTimeout(1000);
             while (m_playing) {
                 String message = receive();
-                if (message != null) parseSensorInformation(message);
+                if (message == null) continue;
+                try {
+                    parseSensorInformation(message);
+                } catch (RuntimeException bad) {
+                    // One bad message must not stop the player
+                    System.err.println("Ignored message (" + bad + "): " + message);
+                }
             }
         } finally {
             if (m_brain instanceof AutoCloseable controller) {
@@ -248,18 +254,24 @@ class Krislet implements SendCommand
     //---------------------------------------------------------------------------
     // This function parses sensor information
     private void parseSensorInformation(String message)
-	throws IOException
     {
-	// First check kind of information		
+	// First check kind of information
 	Matcher m=message_pattern.matcher(message);
 	if(!m.matches())
 	    {
-		throw new IOException(message);
+		// Unknown message: skip it, never stop the player
+		System.err.println("Ignored message: " + message);
+		return;
 	    }
 	if( m.group(1).compareTo("see") == 0 )
 	    {
 		VisualInfo	info = new VisualInfo(message);
-		info.parse();
+		try {
+		    info.parse();
+		} catch (IOException bad) {
+		    System.err.println("Ignored see message: " + message);
+		    return;
+		}
 		m_brain.see(info);
 	    }
 	else if( m.group(1).compareTo("hear") == 0 )
@@ -270,26 +282,22 @@ class Krislet implements SendCommand
     //---------------------------------------------------------------------------
     // This function parses hear information
     private void parseHear(String message)
-	throws IOException
     {
-	// get hear information
+	// (hear Time referee Mode), (hear Time Dir our Unum "msg"), (hear Time Dir opp), ...
 	Matcher m=hear_pattern.matcher(message);
-	int	time;
-	String sender;
-	String uttered;
 	if(!m.matches())
 	    {
-		throw new IOException(message);
+		System.err.println("Ignored hear message: " + message);
+		return;
 	    }
-	time = Integer.parseInt(m.group(1));
-	sender = m.group(2);
-	uttered = m.group(3);
-	if( sender.compareTo("referee") == 0 )
+	int time = Integer.parseInt(m.group(1));
+	String sender = m.group(2);
+	String uttered = m.group(3);
+	if( sender.equals("referee") )
 	    m_brain.hear(time,uttered);
-	//else if( coach_pattern.matcher(sender).find())
-	//    m_brain.hear(time,sender,uttered);
-	else if( sender.compareTo("self") != 0 )
+	else if( sender.matches("-?\\d+") )
 	    m_brain.hear(time,Integer.parseInt(sender),uttered);
+	// self and coach messages are not used
     }
 
 
@@ -338,8 +346,9 @@ class Krislet implements SendCommand
     private String		m_team;			// team name
     private SensorInput		m_brain;		// input for sensor information
     private volatile boolean    m_playing;              // controls the MainLoop
-    private Pattern message_pattern = Pattern.compile("^\\((\\w+?)\\s.*");
-    private Pattern hear_pattern = Pattern.compile("^\\(hear\\s(\\w+?)\\s(\\w+?)\\s(.*)\\).*");
+    private Pattern message_pattern = Pattern.compile("^\\((\\w+?)\\s.*", Pattern.DOTALL);
+    // sender is "referee", "self", a coach name, or a signed direction such as -30
+    private Pattern hear_pattern = Pattern.compile("^\\(hear\\s+(\\d+)\\s+(\\S+)\\s+(.*)\\)\\s*$", Pattern.DOTALL);
     //private Pattern coach_pattern = Pattern.compile("coach");
     // constants
     private static final int	MSG_SIZE = 4096;	// Size of socket buffer

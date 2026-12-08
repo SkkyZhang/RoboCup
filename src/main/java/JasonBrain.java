@@ -52,11 +52,13 @@ public final class JasonBrain extends AgArch implements SensorInput, AutoCloseab
         this.name = team + "_" + number;
         this.side = side;
         this.number = number;
-        this.playMode = playMode;
+        this.playMode = mode(playMode);
         Agent agent = new Agent();
         agent.setConsiderToAddMIForThisAgent(false);
         new TransitionSystem(agent, null, new Settings(), this);
         agent.initAg();
+        // include("x.asl") is resolved next to this file
+        agent.setASLSrc(includeBase(source));
         agent.loadInitialAS(source.toAbsolutePath().toString());
         if (agent.getPL().size() == 0) {
             throw new IOException("No AgentSpeak plans loaded from " + source);
@@ -65,6 +67,12 @@ public final class JasonBrain extends AgArch implements SensorInput, AutoCloseab
         worker.setDaemon(true);
         if (startWorker) worker.start();
         System.out.println("Jason controller ready: " + name + " (" + source + ")");
+    }
+
+    // Jason 3.3 cuts the text up to the first ':' and one leading '/', so add something to cut
+    static String includeBase(Path source) {
+        String absolute = source.toAbsolutePath().normalize().toString();
+        return absolute.startsWith("/") ? "/" + absolute : "src:" + absolute;
     }
 
     private void runReasoner() {
@@ -96,6 +104,8 @@ public final class JasonBrain extends AgArch implements SensorInput, AutoCloseab
                 next.add(percept("ball", object));
             } else if (object.m_type.equals(side == 'l' ? "goal r" : "goal l")) {
                 next.add(percept("goal", object));
+            } else if (object.m_type.equals(side == 'l' ? "goal l" : "goal r")) {
+                next.add(percept("own_goal", object));
             }
         }
         next.add(createLiteral("tick", createNumber(frame.getTime())));
@@ -183,8 +193,13 @@ public final class JasonBrain extends AgArch implements SensorInput, AutoCloseab
     }
 
     @Override public void hear(int time, String message) {
-        playMode = message;
+        playMode = mode(message);
         if (message.equals("time_over")) close();
+    }
+
+    // goal_l_3 -> goal_l, so AgentSpeak can match the mode without the score
+    static String mode(String message) {
+        return message.matches("goal_[lr]_\\d+") ? message.substring(0, 6) : message;
     }
 
     @Override public String getAgName() { return name; }
