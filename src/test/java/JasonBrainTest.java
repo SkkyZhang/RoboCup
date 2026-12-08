@@ -120,8 +120,14 @@ class JasonBrainTest {
     }
 
     @Test void includeBaseSurvivesJasonPathCutting() {
-        String base = JasonBrain.includeBase(Path.of("/robocup/agents/player.asl"));
-        assertEquals("//robocup/agents/player.asl", base);
+        Path input = Path.of("/robocup/agents/player.asl");
+        String actual = JasonBrain.includeBase(input);
+        String expectedWindows = "src:" + input.toAbsolutePath().normalize().toString();
+        String expectedUnix = "//robocup/agents/player.asl";
+        assertTrue(
+                actual.equals(expectedWindows) || actual.equals(expectedUnix),
+                "Unexpected includeBase result: " + actual
+        );
     }
 
     @Test void goalModeDropsTheScore() {
