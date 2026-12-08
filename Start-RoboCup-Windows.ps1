@@ -38,7 +38,7 @@ try {
     $processes.Add($monitor)
     foreach ($team in @('Carleton', 'University')) {
         foreach ($number in 1..5) {
-            $arguments = '"-Drobocup.root={0}" -cp "{1}" Krislet -host 127.0.0.1 -team {2}' -f $root, $classPath, $team
+            $arguments = '"-Drobocup.root={0}" -cp "{1}" Krislet -host 127.0.0.1 -team {2} -goalie {3}' -f $root, $classPath, $team, ($number -eq 1).ToString().ToLowerInvariant()
             $player = Start-Process -FilePath $java -ArgumentList $arguments -WorkingDirectory (Join-Path $root 'Demo\Krislet') -RedirectStandardOutput (Join-Path $logs "$team-$number.log") -RedirectStandardError (Join-Path $logs "$team-$number-error.log") -PassThru
             $processes.Add($player)
             Start-Sleep -Milliseconds 500

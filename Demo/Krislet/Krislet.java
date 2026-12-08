@@ -49,6 +49,7 @@ class Krislet implements SendCommand
 	String	hostName = new String("");
 	int			port = 6000;
 	String	team = new String("Krislet3");
+        boolean goalie = false;
 	
 	try
 	    {
@@ -63,6 +64,7 @@ class Krislet implements SendCommand
 			    {
 				port = Integer.parseInt(a[c+1]);
 			    }
+			else if (a[c].equals("-goalie")) { goalie = Boolean.parseBoolean(a[c+1]); }
 			else if( a[c].compareTo("-team") == 0 )
 			    {
 				team = a[c+1];
@@ -92,7 +94,7 @@ class Krislet implements SendCommand
 	    }
 
 	Krislet player = new Krislet(InetAddress.getByName(hostName),
-				     port, team);
+				     port, team, goalie);
 
 	// enter main loop
 	player.mainLoop();							
@@ -103,6 +105,13 @@ class Krislet implements SendCommand
     public Krislet(InetAddress host, int port, String team) 
 	throws SocketException
     {
+        this(host, port, team, false);
+    }
+
+    public Krislet(InetAddress host, int port, String team, boolean goalie)
+        throws SocketException
+    {
+        m_goalie = goalie;
 	m_socket = new DatagramSocket();
 	m_host = host;
 	m_port = port;
@@ -187,6 +196,15 @@ class Krislet implements SendCommand
 
     //---------------------------------------------------------------------------
     // This function sends kick command to the server
+    public void dash(double power, double direction) {
+        if (Math.abs(direction) < 0.001) dash(power);
+        else send("(dash " + power + " " + direction + ")");
+    }
+
+    public void tackle(double power) { send("(tackle " + power + ")"); }
+
+    public void catchBall(double direction) { send("(catch " + direction + ")"); }
+
     public void kick(double power, double direction)
     {
 	send("(kick " + Double.toString(power) + " " + Double.toString(direction) + ")");
@@ -233,7 +251,9 @@ class Krislet implements SendCommand
             m_brain = new Brain(this, m_team, side, number, mode);
         } else {
             try {
-                m_brain = new JasonBrain(this, m_team, side, number, mode);
+                m_brain = new JasonBrain(this, m_team, side, number, mode, m_goalie);
+                // Start with enough field of view to acquire landmarks and teammates.
+                // ASL switches to fast narrow vision only for a localised close threat.
             } catch (Exception exception) {
                 throw new IOException("Unable to initialize the Jason controller", exception);
             }
@@ -248,7 +268,7 @@ class Krislet implements SendCommand
     // This function sends initialization command to the server
     private void init()
     {
-	send("(init " + m_team + " (version 9))");
+	send("(init " + m_team + " (version 14)" + (m_goalie ? " (goalie)" : "") + ")");
     }
 
     //---------------------------------------------------------------------------
@@ -274,6 +294,12 @@ class Krislet implements SendCommand
 		}
 		m_brain.see(info);
 	    }
+        else if (m.group(1).equals("sense_body")) {
+            m_brain.senseBody(message);
+        }
+        else if (m.group(1).equals("server_param")) {
+            m_brain.serverParameters(message);
+        }
 	else if( m.group(1).compareTo("hear") == 0 )
 	    parseHear(message);
     }
@@ -295,8 +321,15 @@ class Krislet implements SendCommand
 	String uttered = m.group(3);
 	if( sender.equals("referee") )
 	    m_brain.hear(time,uttered);
-	else if( sender.matches("-?\\d+") )
-	    m_brain.hear(time,Integer.parseInt(sender),uttered);
+	else if( sender.matches("-?\\d+(?:\\.\\d+)?") ) {
+            // Only server-labelled own-team messages may influence coordination.
+            Matcher teammate = Pattern.compile("^our\\s+(\\d+)\\s+\"([^\"]*)\"$").matcher(uttered);
+            if (teammate.matches()) {
+                m_brain.hearTeammate(time, Integer.parseInt(teammate.group(1)), teammate.group(2));
+            } else if (!uttered.startsWith("our ") && !uttered.startsWith("opp")) {
+                m_brain.hear(time, (int)Double.parseDouble(sender), uttered);
+            }
+        }
 	// self and coach messages are not used
     }
 
@@ -343,7 +376,8 @@ class Krislet implements SendCommand
     private DatagramSocket	m_socket;		// Socket to communicate with server
     private InetAddress		m_host;			// Server address
     private int			m_port;			// server port
-    private String		m_team;			// team name
+    private String		m_team;
+    private final boolean m_goalie;			// team name
     private SensorInput		m_brain;		// input for sensor information
     private volatile boolean    m_playing;              // controls the MainLoop
     private Pattern message_pattern = Pattern.compile("^\\((\\w+?)\\s.*", Pattern.DOTALL);

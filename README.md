@@ -51,10 +51,16 @@ The original `Demo/Krislet/TeamStart.bat` is a legacy entry point; use the root 
 
 ## Scope and validation
 
-Each team has one goalie (player 1), two defenders (2, 3) and two attackers (4, 5). The goalie stays near the goal and clears close balls, defenders stay in our half and tackle nearby balls, attackers chase, dribble and shoot. Players return to their kick-off positions after a goal. Passing and player communication are not done yet.
+Each team has one goalie (player 1), two defenders (2, 3) and two attackers (4, 5). The goalie catches and looks for safe outlets, defenders provide cover, and attackers pass, carry and shoot. A radio captain assigns one field chaser while teammates move into support positions. Passing checks a conservative offside boundary as well as visible defenders along the lane and near the receiver, with stronger forward passes up to 38 m. Field players shoot at open goal-centre/corner targets within 32 m and use longer pushes in clear space. Players return to kick-off positions after a goal. Restart takers pass and wait for another touch; opponent restarts and referee pauses use separate rules.
 
 The test suite executes the real Jason interpreter and actual AgentSpeak policy, including two teams of five clients over local UDP. It is not a substitute for playing a full match against the legacy Windows simulator. The Windows launcher still requires validation on Windows hardware.
 
 ## Upstream components
 
 The bundled server/monitor binaries retain their original notices in `Demo`. Jason is LGPLv3; Gradle is Apache-2.0. These are separate dependencies; no blanket license is assigned to the upstream components.
+
+The launchers now register the first player as a real goalkeeper. Restart all
+components after updating so the new goalkeeper registration and radio protocol
+are used. Run the whole five-player team: player 4 coordinates chase leases, and
+other players provide moving support. Assigned defenders can pursue beyond their usual home boundary. Missing chase grants pause distant movement instead of triggering a retreat; a ball at the feet can still be played. Clearly nearer players can recover a nearby loose ball while the old chaser yields, and selection hysteresis reduces repeated handoffs. Pass and carry power accounts for target distance, current ball motion and contact geometry; chasers brake when moving away from the ball. See DEVELOPMENT.md for radio-loss behavior
+and goalkeeper limitations.
