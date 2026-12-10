@@ -93,7 +93,7 @@ class VisualInfo
 	m_objects.clear();
 	//Parse all the message, and obtain the three main parts
 	//(message type, time, and Object Info)
-	Pattern pattern = Pattern.compile("^\\((\\w+?)\\s(\\d+?)\\s(.*)\\).*");
+	Pattern pattern = Pattern.compile("^\\((\\w+)\\s+(\\d+)(?:\\s+(.*))?\\)\\s*$");
 	Matcher matcher = pattern.matcher(m_message);
 	if(!matcher.matches())
 	    {
@@ -101,7 +101,7 @@ class VisualInfo
 	    }
 	m_type = matcher.group(1);
 	m_time = Integer.parseInt(matcher.group(2));
-	m_objectsString = matcher.group(3);
+	m_objectsString = matcher.group(3) == null ? "" : matcher.group(3);
 	//Don't parse information if it's not 'see' information
 	if(m_type.compareTo("see") != 0)
 	    return;
@@ -121,17 +121,26 @@ class VisualInfo
 	    // the object (distance, direction, etc.)
 	    String[] relPos=m_info_p.split(Objects_m.group(2));
 	    // append the info depending on the number of additional attributes.
-	    int len = relPos.length;
-	    switch(len){
-	    case 6: ((PlayerInfo)(objInfo)).m_headDir = Float.valueOf(relPos[5]).floatValue();
-	    case 5: ((PlayerInfo)(objInfo)).m_bodyDir = Float.valueOf(relPos[4]).floatValue();
-	    case 4: objInfo.m_dirChange = Float.valueOf(relPos[3]).floatValue();
-	    case 3: objInfo.m_distChange = Float.valueOf(relPos[2]).floatValue();
-	    case 2: objInfo.m_distance = Float.valueOf(relPos[0]).floatValue();
-		    objInfo.m_direction = Float.valueOf(relPos[1]).floatValue();
-		    break;
-	    default: objInfo.m_direction = Float.valueOf(relPos[0]).floatValue(); break;
-	    }
+            // Protocol 13+ marks visible kicking players with k. Retain this
+            // observation for restart second-touch tracking.
+            if (objInfo instanceof PlayerInfo player) {
+                for (String token : relPos) if (token.equals("k")) player.m_kicking = true;
+            }
+            // Parse the numeric prefix separately from trailing state flags.
+            int len = 0;
+            while (len < relPos.length && relPos[len].matches("[-+]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?")) len++;
+            if (len >= 2) {
+                objInfo.m_distance = Float.parseFloat(relPos[0]);
+                objInfo.m_direction = Float.parseFloat(relPos[1]);
+                if (len >= 4) {
+                    objInfo.m_distChange = Float.parseFloat(relPos[2]);
+                    objInfo.m_dirChange = Float.parseFloat(relPos[3]);
+                }
+                if (objInfo instanceof PlayerInfo player && len >= 6) {
+                    player.m_bodyDir = Float.parseFloat(relPos[4]);
+                    player.m_headDir = Float.parseFloat(relPos[5]);
+                }
+            } else if (len == 1) objInfo.m_direction = Float.parseFloat(relPos[0]);
 	}
     }
     

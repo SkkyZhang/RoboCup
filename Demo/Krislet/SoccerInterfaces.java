@@ -25,8 +25,14 @@ interface SendCommand
     void turn_neck(double moment);
     // This function sends dash command to the server
     void dash(double power);
+    default void dash(double power, double direction) {
+        if (Math.abs(direction) < 0.001) dash(power);
+        else throw new UnsupportedOperationException("directional dash");
+    }
     // This function sends kick command to the server
     void kick(double power, double direction);
+    default void tackle(double power) { throw new UnsupportedOperationException("tackle"); }
+    default void catchBall(double direction) { throw new UnsupportedOperationException("catch"); }
     // This function sends say command to the server
     void say(String message);
     // This function sends chage_view command to the server
@@ -49,6 +55,10 @@ interface SensorInput
     public void hear(int time, int direction, String message);
 
     //---------------------------------------------------------------------------
+    default void senseBody(String message) { }
+    default void serverParameters(String message) { }
+    default void hearTeammate(int time, int number, String message) { }
+
     // This function receives hear information from referee
     public void hear(int time, String message);
 }

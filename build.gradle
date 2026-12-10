@@ -22,6 +22,8 @@ application { mainClass = 'Krislet' }
 
 test {
     useJUnitPlatform()
+    // Policy edits must invalidate tests even when no Java source changed.
+    inputs.files(fileTree('agents') { include '**/*.asl' })
     systemProperty 'robocup.root', projectDir.absolutePath
 }
 

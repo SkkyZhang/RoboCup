@@ -47,7 +47,7 @@ cd "$ROOT/Demo/rcssmonitor-14.1.0-win"
 PIDS+=("$!")
 for team in Carleton University; do
   for number in 1 2 3 4 5; do
-    "$JAVA_HOME/bin/java" "-Drobocup.root=$ROOT" -cp "$ROOT/build/install/robocup/lib/*" Krislet -host 127.0.0.1 -team "$team" >"$ROOT/logs/$team-$number.log" 2>&1 &
+    "$JAVA_HOME/bin/java" "-Drobocup.root=$ROOT" -cp "$ROOT/build/install/robocup/lib/*" Krislet -host 127.0.0.1 -team "$team" -goalie "$([ "$number" = 1 ] && echo true || echo false)" >"$ROOT/logs/$team-$number.log" 2>&1 &
     PIDS+=("$!")
     sleep 0.5
   done

@@ -21,8 +21,8 @@ class ObjectInfo
   public String m_type;
   public float m_distance;
   public float m_direction;
-  public float m_distChange;
-  public float m_dirChange;
+  public float m_distChange = Float.NaN;
+  public float m_dirChange = Float.NaN;
 
   //===========================================================================
   // Initialization member functions
@@ -67,7 +67,8 @@ class PlayerInfo extends ObjectInfo
 {
   String  m_teamName = "";
   int m_uniformName = 0;        // recognise 0 as not being able to see number
-  float m_bodyDir;
+  boolean m_kicking;
+  float m_bodyDir = Float.NaN;
   float m_headDir;
   boolean m_goalie = false;
 
@@ -84,7 +85,7 @@ class PlayerInfo extends ObjectInfo
     m_teamName = team;
     m_uniformName = number;
     m_goalie = is_goalie;
-    m_bodyDir = 0;
+    m_bodyDir = Float.NaN;
     m_headDir = 0;
   }
 
