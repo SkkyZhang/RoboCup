@@ -440,13 +440,13 @@ class JasonBrainTest {
         }
     }
 
-    @Test void keeperNoOutletReleasesOnlyIntoVerifiedInfieldSpaceAfterWaiting() throws Exception {
+    @Test void keeperWaitsForAnActualReceiverBeforeRestartPass() throws Exception {
         Commands out = new Commands();
         try (JasonBrain brain = new JasonBrain(out, "Test", 'l', 1, "free_kick_l", policy, false)) {
             brain.processFrame(frame(1, located(-50, 0) + "((b) 0.5 0)"));
             brain.processFrame(frame(19, located(-50, 0) + "((b) 0.5 0)"));
             assertEquals(List.of("turn 40.0", "turn 40.0"), out.actions);
-            brain.processFrame(frame(21, located(-50, 0) + "((b) 0.5 0)"));
+            brain.processFrame(frame(21, located(-50, 0) + "((b) 0.5 0) ((p \"Test\" 5) 12 0)"));
             assertKick(out.actions.get(2), 45, 55, 0);
             brain.processFrame(frame(22, located(-50, 0) + "((b) 0.5 0)"));
             assertEquals(1, out.actions.stream().filter(x -> x.startsWith("kick")).count());

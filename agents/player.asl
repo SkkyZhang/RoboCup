@@ -111,12 +111,12 @@ receiver_marked(D, A) :- obstacle(OD, OA, Margin) & R = (OA - A) * math.pi / 180
 // Do not immediately return a pass to its sender (break repeated one-twos).
 recent_sender(N) :- pass_request(N, _, T) & tick(Now) & Now - T <= 18.
 pass_receiver(N, D, A) :- teammate(N, D, A).
-pass_receiver(N, D, A) :- teammate_memory(N, D, A, Age) & Age <= 3 & not teammate(N, _, _).
+pass_receiver(N, D, A) :- teammate_memory(N, D, A, Age) & Age <= 1 & not teammate(N, _, _).
 obstacle(D, A, 0) :- opponent(D, A).
 obstacle(D, A, Margin) :- opponent_memory(D, A, Age) & Age <= 4 & Margin = 1 + Age * 0.7.
 pass_option(N, D, A) :- pass_receiver(N, D, A) & field_player(N)
     & D >= 4 & pass_distance(D, A) & not recent_sender(N)
-    & restart_exit(D, A) & onside_receiver(D, A) & inside_receiver(D, A) & not pass_blocked(D, A) & not receiver_marked(D, A).
+    & pass_delivery_safe(D, A) & restart_exit(D, A) & onside_receiver(D, A) & inside_receiver(D, A) & not pass_blocked(D, A) & not receiver_marked(D, A).
 // Long passes require useful forward progress and a wider clear corridor.
 pass_distance(D, _) :- D <= 22.
 pass_distance(D, A) :- D > 22 & D <= 38 & forward_axis(UX, UY)
@@ -158,12 +158,29 @@ kick_solution(D, A, End, P, KA) :- kick_model(Rate, Decay, Max) & known_ball_vel
     & Speed = math.min(Max, End + (1 - Decay) * D) & R = A * math.pi / 180
     & AX = Speed * math.cos(R) - VX & AY = Speed * math.sin(R) - VY
     & polar(AX, AY, Accel, KA) & P = math.min(100, Accel / Rate).
+// Estimate the delivered velocity after the capped kick, including existing
+// ball motion. Reject passes that cannot reach or drift out of the chosen lane.
+pass_launch(D, A, V) :- pass_arrival(End) & kick_solution(D, A, End, P, KA)
+    & kick_model(Rate, Decay, _) & known_ball_velocity(VX, VY)
+    & R = A * math.pi / 180 & K = (KA - A) * math.pi / 180
+    & V = VX * math.cos(R) + VY * math.sin(R) + Rate * P * math.cos(K)
+    & Lateral = 0 - VX * math.sin(R) + VY * math.cos(R) + Rate * P * math.sin(K)
+    & math.abs(Lateral) <= 0.25 & V > (D + 1) * (1 - Decay).
+pass_intercepted(D, A, V) :- obstacle(OD, OA, Margin) & kick_model(_, Decay, _)
+    & R = (OA - A) * math.pi / 180 & Along = OD * math.cos(R)
+    & Along > 0 & Along <= D & Across = math.abs(OD * math.sin(R))
+    & Remaining = 1 - Along * (1 - Decay) / V & Remaining > 0
+    & Time = math.log(Remaining) / math.log(Decay)
+    & Across <= 1 + Margin + 0.8 * math.max(0, Time - 1).
+pass_delivery_safe(D, A) :- pass_launch(D, A, V) & not pass_intercepted(D, A, V).
+
 // A short lead compensates for a receiver already running into space.
 lead_pass(N, D, A, TD, TA) :- teammate_velocity(N, VX, VY)
     & Speed = math.sqrt(VX * VX + VY * VY) & Speed > 0.15 & Speed <= 1.2
-    & Time = math.min(6, D / 2) & R = A * math.pi / 180
+    & Time = math.min(3, 2.5 / Speed) & R = A * math.pi / 180
     & X = D * math.cos(R) + VX * Time & Y = D * math.sin(R) + VY * Time
     & polar(X, Y, TD, TA) & TD <= 38 & inside_receiver(TD, TA)
+    & restart_exit(TD, TA) & pass_delivery_safe(TD, TA)
     & not pass_blocked(TD, TA) & not receiver_marked(TD, TA).
 pass_aim(N, D, A, TD, TA) :- lead_pass(N, D, A, TD, TA).
 pass_aim(N, D, A, D, A) :- not lead_pass(N, D, A, _, _).
@@ -192,7 +209,32 @@ carry_distance(5) :- not close_pressure.
 carry_distance(2).
 carry_target(D, A) :- carry_distance(D) & escape_angle(A)
     & Margin = D + 3 & not lane_blocked(Margin, A, 2.5) & inside_travel(Margin, A).
-+!carry : carry_target(D, A) & kick_solution(D, A, 0.18, P, KA) <- !strike(P, KA).
+// Repeated controlled touches in one spot indicate a contested-ball loop.
+// Only measured positions count; old sequences expire after a brief gap.
+contested_loop :- play_mode(play_on) & close_pressure & carry_run(X, Y, Count, Last)
+    & Count >= 3 & tick(T) & T - Last <= 12 & field_position(PX, PY)
+    & (PX-X)**2 + (PY-Y)**2 < 4.
+breakout_offset(90) :- player_number(N) & N - 2 * math.floor(N / 2) = 1.
+breakout_offset(-90) :- player_number(N) & N - 2 * math.floor(N / 2) = 0.
+breakout_offset(-90).
+breakout_offset(90).
+breakout_offset(120).
+breakout_offset(-120).
+breakout_offset(180).
+breakout_target(A) :- forward_axis(X, Y) & bearing(X, Y, Forward)
+    & breakout_offset(Offset) & Raw = Forward + Offset & norm(Raw, A)
+    & inside_travel(22, A) & not lane_blocked(21, A, 1.2).
++!carry : contested_loop & breakout_target(A) & player_number(N)
+    & End = 0.4 + N * 0.04 & kick_solution(8, A, End, P, KA)
+    <- !strike(P, KA); .abolish(carry_run(_, _, _, _)).
++!carry : carry_target(D, A) & kick_solution(D, A, 0.18, P, KA)
+    <- !strike(P, KA); !note_carry.
++!note_carry : close_pressure & field_position(PX, PY) & tick(T) & carry_run(X, Y, Count, Last)
+    & T - Last <= 12 & (PX-X)**2 + (PY-Y)**2 < 4
+    <- Next = Count + 1; .abolish(carry_run(_, _, _, _)); +carry_run(X, Y, Next, T).
++!note_carry : close_pressure & field_position(X, Y) & tick(T)
+    <- .abolish(carry_run(_, _, _, _)); +carry_run(X, Y, 1, T).
++!note_carry <- .abolish(carry_run(_, _, _, _)).
 +!carry <- !search.
 
 // A tackle locks movement for several cycles. Use it only for a high-probability
@@ -256,14 +298,20 @@ can_challenge :- play_mode(play_on) & challenge_priority & tackle_available
 
 // ---------- Skills shared by all roles ----------
 
+// Lead a moving ball only with fresh motion observations. Close control and
+// restarts retain the measured ball target; prediction never permits a kick.
+chase_point(D, A) :- play_mode(play_on) & ball(BD, _) & BD > 4 & intercept_point(D, A).
+chase_point(D, A) :- tracked_ball(D, A) & not predictive_chase.
+predictive_chase :- play_mode(play_on) & ball(D, _) & D > 4 & intercept_point(_, _).
+
 // Directional acceleration avoids turn-dash-turn loops around nearby balls.
 // Brake velocity pointing away from a newly selected target before turning.
-+!go_to_ball : tracked_ball(_, A) & brake_direction(A, B) <- dash(100, B).
++!go_to_ball : chase_point(_, A) & brake_direction(A, B) <- dash(100, B).
 // A missed reception is an interception task, not a turn-search-turn cycle.
-+!go_to_ball : receiving_pass & tracked_ball(D, A) & D > 0 & D <= 12 <- dash(100, A).
-+!go_to_ball : tracked_ball(D, A) & D > 4 & math.abs(A) > 35 <- turn(A).
-+!go_to_ball : tracked_ball(_, A) & math.abs(A) > 100 <- turn(A).
-+!go_to_ball : tracked_ball(D, A) & D > 0 <- dash(100, A).
++!go_to_ball : receiving_pass & chase_point(D, A) & D > 0 & D <= 12 <- dash(100, A).
++!go_to_ball : chase_point(D, A) & D > 4 & math.abs(A) > 35 <- turn(A).
++!go_to_ball : chase_point(_, A) & math.abs(A) > 100 <- turn(A).
++!go_to_ball : chase_point(D, A) & D > 0 <- dash(100, A).
 +!go_to_ball <- !search.
 
 brake_direction(A, B) :- self_velocity(VX, VY) & R = A * math.pi / 180

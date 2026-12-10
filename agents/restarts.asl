@@ -29,13 +29,17 @@ keeper_restart :- play_mode(goalie_catch_ball_r) & side(r).
 +!take_restart : can_kick & pass_target(_, _, _) & kick_ready <- !pass.
 +!take_restart : can_kick & tick(T) & restart_epoch(Start) & T - Start >= 20
     & field_position(_, _) & restart_outlet(D, A) & kick_solution(D, A, 0.55, P, KA) & player_number(Me)
-    & fallback_receiver(Me, N) & kick_ready
+    & outlet_receiver(N, D, A) & pass_delivery_safe(D, A) & kick_ready
     <- restart_ball(N, P, KA); -+last_kick(T); -+released(T); +passed_this_frame.
 +!take_restart : can_kick <- !search.
 +!take_restart : ball(_, _) <- !go_to_ball.
 +!take_restart <- !search.
-fallback_receiver(4, 5).
-fallback_receiver(N, 4) :- N \== 4.
+// A space pass requires a real, recent receiver near its destination.
+// Never announce a hardcoded receiver on the other side of the pitch.
+outlet_receiver(N, D, A) :- pass_receiver(N, RD, RA) & field_player(N) & player_number(Me) & N \== Me
+    & not recent_sender(N) & onside_receiver(RD, RA) & not receiver_marked(RD, RA)
+    & R = (RA - A) * math.pi / 180
+    & Gap = math.sqrt(D * D + RD * RD - 2 * D * RD * math.cos(R)) & Gap <= 3.
 
 // Opponents withdraw beyond the standard 9.15 m exclusion circle. During
 // fault/offside pauses everyone waits instead of trying to take the ball.

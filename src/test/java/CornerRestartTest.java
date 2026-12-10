@@ -18,7 +18,8 @@ class CornerRestartTest {
             var out=new ReactionTest.Commands();
             try(var b=new JasonBrain(out,"Test",side,5,"corner_kick_"+side,policy,false)) {
                 b.hearTeammate(543,4,"o5_182");
-                String scene=fix(side,51.1501,sign*32.7708)+obj("b",.3499,sign*.2292);
+                String scene=fix(side,51.1501,sign*32.7708)+obj("b",.3499,sign*.2292)
+                    +obj("p \"Test\" 4",34-51.1501,sign*(18-32.7708));
                 b.processFrame(frame(546,scene));
                 assertTrue(out.radio.contains("\"q4\""));
                 String[] a=out.actions.get(0).split(" ");

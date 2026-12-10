@@ -486,3 +486,30 @@ Java exposes opponent_goalie(D,A) only for a currently visible opponent carrying
 Attackers with possession in x=[34,46], |y|<=12 may make one 1.5 m lateral setup touch if a keeper is visible, no opponent is within 6 m, no shot has >=2.5 m keeper clearance, and the touch corridor/end margin is safe. Kick power uses the existing velocity-aware model with arrival speed 0.08. A maximum three-cycle observation window follows, cancelled by pressure (normal kick cooldown still applies). The subsequent shot is selected from actual new observations; no goalkeeper reaction is assumed. A 60-cycle cooldown prevents repeated setup touches. Existing lease, restart, pass and recovery rules remain active.
 
 SmartShotTest verifies both sides' away-from-keeper aim, low-power lateral touch followed by an opposite-corner shot after observed keeper movement, no repeated feint, and immediate shots under pressure or with an already open corner. These sensor-fixture checks do not establish a higher full-match scoring rate.
+
+### Verified receivers and interception-aware passes
+
+Pass candidates now require an estimated deliverable ball trajectory after the capped kick, including existing ball velocity. The policy rejects endpoints beyond the resulting stopping distance and excessive remaining lateral drift. For each observed/recent opponent ahead of the passer, it estimates when the decaying ball reaches that opponent's projection onto the pass segment and rejects a corridor the opponent could reach using a conservative 0.8 m/cycle movement allowance after one cycle, plus control and observation margins. This is a local heuristic, not a guarantee against unseen opponents.
+
+Receiver memory for passes is limited to one cycle. Moving-receiver lead is capped at three cycles and 2.5 m, and the final led endpoint is checked again for interception, marking, pitch boundaries and goal-kick exit. A rejected lead falls back to the checked current receiver position.
+
+The previous restart fallback announced hardcoded receiver 4/5 while kicking into generic space. It now requires a real recent onside, unmarked receiver within 3 m of the destination and a deliverable, interception-checked trajectory. Without one, the taker continues searching rather than manufacturing a recipient after a timeout. This supersedes earlier documentation/tests that allowed outlet-free timeout releases and can increase restart wait time.
+
+PassSafetyTest checks an opponent intercepting a statically clear lane, selection of an alternative receiver, preservation of safe forward passes, rejection of stale receivers and no blind restart release. Existing corner/goal-kick regressions now include a real outlet teammate. Full-match pass completion rate remains unmeasured.
+
+
+### Arrival-based pursuit and defensive shape (2026-12-08)
+
+- `InterceptionModel` publishes bounded, 30-cycle arrival estimates and a future ball rendezvous from current visual motion and fresh body speed. It includes ball decay, player momentum, acceleration, speed cap and turn delay. Server parameters override default movement constants. Missing teammate heading is now explicitly unknown, not zero.
+- `coordination.asl` ranks eligible chase candidates by estimated arrival time, with distance-derived fallback, deterministic ties and reassignment hysteresis. Existing radio grants, possession priority and restart touch guards remain authoritative. No new radio format is required.
+- `player.asl` pursues the predicted rendezvous only during play_on with a visible ball over four metres away. Nearby missed receptions retain immediate directional pursuit. Predictions never authorize blind kicks or catches.
+- `support.asl` switches to goal-side cover and central screening when an observed opponent is within 1.5 m of the ball. Non-chasing player 2 stays behind x=-8 during attacks; the chase lease still permits that player to recover a loose ball. Coordinates are normalized for both sides and existing offside limits still apply.
+- These are local, approximate estimates: no fullstate or monitor information is used. Player-type differences, stamina, dash-angle efficiency, collisions and observation noise are not fully modeled. Re-evaluation on each visual frame and fallback behavior remain necessary.
+- Regression tests cover lead pursuit, stale observations, a farther but faster interceptor, unknown teammate orientation, turn/momentum costs, defensive retreat and mirrored covering positions. These tests do not establish a match win-rate improvement. For evaluation, run this branch against a fixed older version or a classmate's unchanged team using the course server/configuration, repeat with sides swapped, and record scores, turnovers, restarts and any freezes. Keep both versions and match logs fixed for each comparison; a same-policy self-play result is not evidence of an improvement.
+
+
+### Contested small-touch loop (2026-12-08)
+
+The inspected match replay kept the ball near (-16, 1.5) from roughly cycles 540 to 720. Carleton 5 and University 4 repeatedly kicked on the same three-cycle cadence with powers around 12–15. This was an active repeated-action stalemate, not a stopped controller.
+
+After three pressured carry touches within two metres and with no gap over twelve cycles, ASL now considers a stronger eight-metre escape before repeating the small touch. It searches lateral/backward lanes, checks the pitch margin and obstacles, and varies preferred side and arrival speed by uniform number to reduce symmetric cancellation. Safe passes and shots still take precedence, and restart legality is unchanged. The escape resets the sequence; if no safe escape is observed, ordinary safety checks remain in force. This mitigates the observed pattern but does not guarantee escape from every collision or unseen opponent.

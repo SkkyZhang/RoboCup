@@ -284,7 +284,7 @@ class ReactionTest {
             b.processFrame(frame(1,located(0,0)+" ((p \"Other\" 8) 50 25) ((p \"Other\" 9) 50 -25)"+"((b) 0.5 0) ((p \"Test\" 5) 26 0 0 "+angular+" 0 0)"));
             assertTrue(out.actions.get(0).startsWith("kick"));
             assertTrue(component(out.actions.get(0),1)>70);
-            assertTrue(component(out.actions.get(0),2)>4,"Lead into the receiver's movement direction");
+            assertTrue(component(out.actions.get(0),2)>2 && component(out.actions.get(0),2)<4,"Use a bounded lead into the receiver's movement direction");
         }
     }
 

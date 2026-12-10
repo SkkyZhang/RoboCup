@@ -32,9 +32,27 @@ support_point(D, A) :- player_number(N) & support_offset(N, Original, L) & F = m
 field_target(TX, TY, D, A) :- field_position(PX, PY) & attack_axis(UX, UY)
     & DX = TX - PX & DY = TY - PY
     & X = DX * UX - DY * UY & Y = DX * UY + DY * UX & polar(X, Y, D, A).
-support_destination(TX, TY) :- player_number(N) & support_offset(N, F, L)
+attacking_destination(TX, TY) :- player_number(N) & support_offset(N, F, L)
     & tracked_ball_field(BX, BY) & support_limit(Limit) & TX = math.max(-48, math.min(Limit, BX + F))
     & TY = math.max(-29, math.min(29, BY + L)).
+// When an opponent controls the ball, keep a defensive shape. One lease holder presses;
+// the remaining players cover the goal side and central passing lanes.
+opponent_controls :- opponent_ball(D) & D <= 1.5.
+defensive_shape :- play_mode(play_on) & opponent_controls & not keeper_has_ball.
+defense_offset(2, -10, -5).
+defense_offset(3, -5, 5).
+defense_offset(4, -2, -11).
+defense_offset(5, -2, 11).
+support_destination(TX, TY) :- defensive_shape & player_number(N) & defense_offset(N, Back, Width)
+    & tracked_ball_field(BX, BY) & support_limit(Limit)
+    & TX = math.max(-46, math.min(math.min(-3, Limit), BX + Back))
+    & TY = math.max(-24, math.min(24, BY * 0.5 + Width)).
+// Keep a covering defender behind attacks, except when that defender owns
+// the chase lease (the role policy pursues before it calls support).
+support_destination(TX, TY) :- not defensive_shape & player_number(2)
+    & attacking_destination(X, TY) & TX = math.min(-8, X).
+support_destination(TX, TY) :- not defensive_shape & player_number(N) & N \== 2
+    & attacking_destination(TX, TY).
 support_field_target(D, A) :- support_destination(X, Y) & field_target(X, Y, D, A).
 
 // Two observed opponents give a conservative bound. With no defensive line,

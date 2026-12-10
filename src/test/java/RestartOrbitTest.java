@@ -50,10 +50,10 @@ class RestartOrbitTest {
             }
         }
     }
-    @Test void goalKickFallbackHasEnoughTravelToExitPenaltyArea() throws Exception {
+    @Test void goalKickToRealReceiverHasEnoughTravelToExitPenaltyArea() throws Exception {
         var out=new ReactionTest.Commands();
         try(var b=new JasonBrain(out,"Test",'l',1,"goal_kick_l",policy,false,true)) {
-            b.processFrame(frame(21,fix(-50,0)+"((b) 0.5 0)"));
+            b.processFrame(frame(21,fix(-50,0)+"((b) 0.5 0) ((p \"Test\" 4) 25 0)"));
             String[] action=out.actions.get(0).split(" ");
             assertEquals("kick",action[0]);
             double speed=Double.parseDouble(action[1])*.027*(1-.25*(.5-.3-.085)/.7);

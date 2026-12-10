@@ -68,7 +68,7 @@ class PlayerInfo extends ObjectInfo
   String  m_teamName = "";
   int m_uniformName = 0;        // recognise 0 as not being able to see number
   boolean m_kicking;
-  float m_bodyDir;
+  float m_bodyDir = Float.NaN;
   float m_headDir;
   boolean m_goalie = false;
 
@@ -85,7 +85,7 @@ class PlayerInfo extends ObjectInfo
     m_teamName = team;
     m_uniformName = number;
     m_goalie = is_goalie;
-    m_bodyDir = 0;
+    m_bodyDir = Float.NaN;
     m_headDir = 0;
   }
 

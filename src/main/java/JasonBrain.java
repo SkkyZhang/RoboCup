@@ -52,6 +52,7 @@ public final class JasonBrain extends AgArch implements SensorInput, AutoCloseab
     private double speed, speedDirection, motionHeadingOffset, inertia = 5, ballDecay = 0.94;
     private int speedTime = -100, pendingTurnTime = -100;
     private double kickRate = 0.027, ballSpeedMax = 3, playerSize = 0.3, ballSize = 0.085, kickMargin = 0.7;
+    private double runAcceleration = 0.6, runDecay = 0.4, runMaxSpeed = 1.2;
     private double pendingTurn;
     private String requestedView = "normal";
     private record Seen(int time, double x, double y, double vx, double vy) { }
@@ -253,6 +254,7 @@ public final class JasonBrain extends AgArch implements SensorInput, AutoCloseab
             next.add(createLiteral("ball_path", createNumber(t), createNumber(Math.hypot(px, py)),
                 createNumber(Math.toDegrees(Math.atan2(py, px)))));
         }
+        addInterceptions(frame, ball, next);
         // A visible other player's kick close to the ball is evidence of a
         // subsequent touch. Mere proximity, elapsed time or play_on is not.
         if (ball != null) for (ObjectInfo o : frame.m_objects) {
@@ -457,6 +459,38 @@ public final class JasonBrain extends AgArch implements SensorInput, AutoCloseab
             && Float.isFinite(object.m_direction);
     }
 
+    private void addInterceptions(VisualInfo frame, ObjectInfo ball, List<Literal> next) {
+        if (ball == null || speedTime > frameTime || frameTime-speedTime > 2
+                || !Float.isFinite(ball.m_distChange) || !Float.isFinite(ball.m_dirChange)) return;
+        double a = Math.toRadians(speedDirection + motionHeadingOffset);
+        double sx = speed*Math.cos(a), sy = speed*Math.sin(a);
+        double[] bv = observedVelocity(ball, sx, sy);
+        addArrival(next, number, 0, 0, sx, sy, 0, ball, bv);
+        for (ObjectInfo o : frame.m_objects) {
+            if (!(o instanceof PlayerInfo p) || !visible(p) || !team.equals(p.m_teamName)
+                    || p.m_uniformName <= 1 || p.m_uniformName == number
+                    || !Float.isFinite(p.m_bodyDir) || !Float.isFinite(p.m_distChange)
+                    || !Float.isFinite(p.m_dirChange)) continue;
+            double[] v = observedVelocity(p,sx,sy);
+            addArrival(next,p.m_uniformName,FieldGeometry.x(p),FieldGeometry.y(p),v[0],v[1],
+                Math.toRadians(p.m_bodyDir + frameNeck),ball,bv);
+        }
+    }
+    private static double[] observedVelocity(ObjectInfo o, double sx, double sy) {
+        double a = Math.toRadians(o.m_direction), w = Math.toRadians(o.m_dirChange);
+        return new double[]{sx + o.m_distChange*Math.cos(a)-o.m_distance*w*Math.sin(a),
+            sy + o.m_distChange*Math.sin(a)+o.m_distance*w*Math.cos(a)};
+    }
+    private void addArrival(List<Literal> next, int n, double x, double y, double vx, double vy,
+            double heading, ObjectInfo ball, double[] bv) {
+        var result = InterceptionModel.estimate(x,y,vx,vy,heading,FieldGeometry.x(ball),
+            FieldGeometry.y(ball),bv[0],bv[1],ballDecay,runAcceleration,runDecay,runMaxSpeed,inertia);
+        if (result == null) return;
+        next.add(createLiteral("intercept_time",createNumber(n),createNumber(result.cycles())));
+        if (n == number) next.add(createLiteral("intercept_point",createNumber(Math.hypot(result.x(),result.y())),
+            createNumber(Math.toDegrees(Math.atan2(result.y(),result.x())))));
+    }
+
     private static Literal percept(String functor, ObjectInfo object) {
         return createLiteral(functor, createNumber(object.m_distance),
                              createNumber(object.m_direction));
@@ -641,9 +675,12 @@ public final class JasonBrain extends AgArch implements SensorInput, AutoCloseab
     }
 
     @Override public synchronized void serverParameters(String message) {
-        Matcher p = Pattern.compile("\\((catchable_area_l|catch_ban_cycle|inertia_moment|ball_decay|kick_power_rate|ball_speed_max|player_size|ball_size|kickable_margin|tackle_dist|tackle_width|tackle_exponent|tackle_cycles) ([0-9.]+)\\)").matcher(message);
+        Matcher p = Pattern.compile("\\((dash_power_rate|player_decay|player_speed_max|catchable_area_l|catch_ban_cycle|inertia_moment|ball_decay|kick_power_rate|ball_speed_max|player_size|ball_size|kickable_margin|tackle_dist|tackle_width|tackle_exponent|tackle_cycles) ([0-9.]+)\\)").matcher(message);
         while (p.find()) {
             double value = Double.parseDouble(p.group(2));
+            if (p.group(1).equals("dash_power_rate") && value > 0) runAcceleration = 100 * value;
+            if (p.group(1).equals("player_decay") && value > 0 && value < 1) runDecay = value;
+            if (p.group(1).equals("player_speed_max") && value > 0) runMaxSpeed = value;
             if (p.group(1).equals("kick_power_rate") && value > 0) kickRate = value;
             if (p.group(1).equals("ball_speed_max") && value > 0) ballSpeedMax = value;
             if (p.group(1).equals("player_size") && value > 0) playerSize = value;

@@ -19,7 +19,11 @@ bid(N, D) :- ball_report(N, D, Seen) & tick(Now) & Now - Seen <= 3
     & eligible_bid(N, D) & not teammate_ball(N, _).
 // Coarse, transitive distance buckets followed by number, rather than each
 // player comparing a different pair of noisy relative distances.
-bid_bucket(N, Q) :- bid(N, D) & not restart_taker(N) & Q = math.floor(D / 2).
+// Compare estimated arrival cycles when current motion is observed. Radio
+// distance remains a fallback; never interpret a distance packet as a time.
+chase_cost(N, C) :- bid(N, _) & intercept_time(N, C).
+chase_cost(N, C) :- bid(N, D) & not intercept_time(N, _) & C = D / 0.8.
+bid_bucket(N, Q) :- chase_cost(N, C) & not restart_taker(N) & Q = math.floor(C / 2.5).
 better_bid(N, Q) :- bid_bucket(M, MQ) & MQ < Q.
 better_bid(N, Q) :- bid_bucket(M, Q) & M < N.
 best_bid(N) :- bid_bucket(N, Q) & not better_bid(N, Q).
@@ -102,7 +106,13 @@ visible_carrier(N) :- teammate_ball(N, D) & field_player(N) & D <= 1.2
 better_carrier(N) :- visible_carrier(M) & M < N.
 controlled_carrier(N) :- visible_carrier(N) & not better_carrier(N).
 
-clearly_better(N, D) :- bid(M, MD) & M \== N & not restart_taker(M) & MD + 4 < D.
+// Preserve distance hysteresis without motion evidence; use arrival advantage
+// when both runners have a fresh estimate.
+clearly_better(N, D) :- intercept_time(N, C) & bid(M, _) & intercept_time(M, MC) & M \== N
+    & not restart_taker(M) & MC + 2 < C.
+clearly_better(N, D) :- bid(M, MD) & M \== N & not restart_taker(M)
+    & not comparable_motion(N, M) & MD + 4 < D.
+comparable_motion(N, M) :- intercept_time(N, _) & intercept_time(M, _).
 
 // A pass intention is not a command to ignore a clearly nearer new receiver.
 obsolete_receiver(N) :- bid(N, D) & clearly_better(N, D).
@@ -110,4 +120,4 @@ obsolete_receiver(N) :- bid(N, D) & clearly_better(N, D).
 obsolete_receiver(N) :- not bid(N, _) & bid(M, D) & M \== N & D <= 6.
 
 clearly_better(N, D) :- bid(M, MD) & M \== N & not restart_taker(M)
-    & MD <= 6 & MD + 3 < D.
+    & not comparable_motion(N, M) & MD <= 6 & MD + 3 < D.
